@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --color-primary: #167c78;
+  --color-primary-light: #1a9691;
+  --color-background: #f5f7f5;
+  --color-text-main: #24312d;
+  --color-text-secondary: #718078;
+  --color-warning: #f59e0b;
+  --color-critical: #dc2626;
+  --color-card: #ffffff;
+  --color-success: #16a34a;
+  --shadow-card: 0 1px 3px rgba(36, 49, 45, 0.08), 0 4px 12px rgba(36, 49, 45, 0.04);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-text-main);
+    background-color: var(--color-background);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+}
+
+@layer utilities {
+  .shadow-card {
+    box-shadow: var(--shadow-card);
+  }
+}
