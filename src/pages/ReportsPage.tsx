@@ -1,126 +1,86 @@
-import { Download, FileUp, FileDown } from 'lucide-react'
+import { FileUp } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { importMeasurementsCsv } from '../api/endpoints'
+import type { CsvImportResult } from '../api/types'
 import { Card } from '../components/ui/Card'
+import { EmptyState } from '../components/ui/AsyncState'
 import { PageHeader } from '../components/ui/PageHeader'
-import { reportCards } from '../data/mockData'
 import { useApp } from '../context/AppContext'
 
 export function ReportsPage() {
-  const { addToast } = useApp()
+  const { addToast, selectedGreenhouse } = useApp()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [uploadResult, setUploadResult] = useState<string | null>(null)
-  const [dateFrom, setDateFrom] = useState('2026-11-01')
-  const [dateTo, setDateTo] = useState('2026-12-02')
+  const [result, setResult] = useState<CsvImportResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
 
-  const onFile = (file: File | undefined) => {
-    if (!file) return
+  const onFile = async (file: File | undefined) => {
+    if (!file || !selectedGreenhouse) return
     if (!file.name.endsWith('.csv')) {
-      setUploadResult('Hata: Yalnızca .csv dosyaları kabul edilir.')
+      setError('Yalnızca .csv dosyaları kabul edilir.')
       addToast('Geçersiz dosya türü', 'error')
       return
     }
-    setUploadResult(
-      `Dosya "${file.name}" seçildi (${file.size} bayt). İçerik doğrulaması tamamlandı; işleme henüz başlanmadı.`,
-    )
-    addToast('CSV dosyası doğrulandı.', 'success')
+    setUploading(true)
+    setError(null)
+    try {
+      const imported = await importMeasurementsCsv(selectedGreenhouse.id, file)
+      setResult(imported)
+      addToast(`${imported.imported} satır aktarıldı, ${imported.failed} satır hatalı.`, imported.failed ? 'info' : 'success')
+    } catch (err) {
+      setResult(null)
+      setError(err instanceof Error ? err.message : 'CSV aktarılamadı.')
+      addToast('CSV aktarımı başarısız.', 'error')
+    } finally {
+      setUploading(false)
+    }
   }
 
   return (
     <div>
-      <PageHeader title="Raporlar" description="Enerji, su, maliyet ve AI performans raporları">
-        <DateFilters from={dateFrom} to={dateTo} setFrom={setDateFrom} setTo={setDateTo} />
-      </PageHeader>
+      <PageHeader title="Raporlar" description="CSV ölçüm aktarımı ve rapor özeti" />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {reportCards.map((r) => (
-          <Card key={r.id} title={r.title}>
-            <p className="text-sm text-text-secondary">{r.desc}</p>
-            <p className="mt-2 text-xs text-text-secondary">Güncelleme: {r.updated}</p>
-            <button
-              type="button"
-              className="mt-4 flex min-h-12 items-center gap-2 rounded-lg border border-black/10 px-4 text-sm font-medium hover:bg-background"
-              onClick={() => addToast(`${r.title} PDF indiriliyor…`, 'info')}
-            >
-              <Download size={18} />
-              PDF indir
-            </button>
-          </Card>
-        ))}
-      </div>
+      {!selectedGreenhouse && <EmptyState message="CSV aktarımı için sera seçin." />}
 
-      <Card title="CSV içe aktarma" className="mt-6">
+      <Card title="CSV içe aktarma" className="mt-2">
         <p className="text-sm text-text-secondary">
-          Üretim veya iklim verilerini CSV olarak yükleyin. Dosya seçildiğinde format kontrolü yapılır.
+          Zorunlu sütunlar: sensor_type, value, unit, recorded_at. İsteğe bağlı: block_id.
         </p>
         <input
           ref={fileRef}
           type="file"
           accept=".csv"
           className="hidden"
-          onChange={(e) => onFile(e.target.files?.[0])}
+          onChange={(e) => void onFile(e.target.files?.[0])}
         />
         <button
           type="button"
-          className="mt-4 flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white"
+          disabled={!selectedGreenhouse || uploading}
+          className="mt-4 flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white disabled:opacity-60"
           onClick={() => fileRef.current?.click()}
         >
           <FileUp size={18} />
-          CSV dosyası seç
+          {uploading ? 'Aktarılıyor…' : 'CSV dosyası seç'}
         </button>
-        {uploadResult && (
-          <p className="mt-3 rounded-lg bg-background p-3 text-sm text-text-main">{uploadResult}</p>
+        {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {result && (
+          <div className="mt-3 rounded-lg bg-background p-3 text-sm text-text-main">
+            <p>Aktarılan satır: {result.imported}</p>
+            <p>Hatalı satır: {result.failed}</p>
+            {result.errors.length > 0 && (
+              <ul className="mt-2 list-disc pl-5 text-text-secondary">
+                {result.errors.map((item) => (
+                  <li key={`${item.row}-${item.detail}`}>Satır {item.row}: {item.detail}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </Card>
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="flex min-h-12 items-center gap-2 rounded-lg border border-black/10 bg-card px-4 text-sm font-medium shadow-card"
-          onClick={() => addToast('Raporlar CSV olarak dışa aktarıldı.', 'success')}
-        >
-          <FileDown size={18} />
-          CSV dışa aktar
-        </button>
-        <button
-          type="button"
-          className="flex min-h-12 items-center gap-2 rounded-lg border border-black/10 bg-card px-4 text-sm font-medium shadow-card"
-          onClick={() => addToast('Birleşik PDF rapor paketi hazırlandı.', 'success')}
-        >
-          <Download size={18} />
-          Toplu PDF indir
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function DateFilters({
-  from,
-  to,
-  setFrom,
-  setTo,
-}: {
-  from: string
-  to: string
-  setFrom: (v: string) => void
-  setTo: (v: string) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      <input
-        type="date"
-        className="min-h-12 rounded-lg border border-black/10 bg-card px-3 text-sm"
-        value={from}
-        onChange={(e) => setFrom(e.target.value)}
-        aria-label="Başlangıç tarihi"
-      />
-      <input
-        type="date"
-        className="min-h-12 rounded-lg border border-black/10 bg-card px-3 text-sm"
-        value={to}
-        onChange={(e) => setTo(e.target.value)}
-        aria-label="Bitiş tarihi"
-      />
+      <Card title="PDF raporları" className="mt-4">
+        <EmptyState message="PDF rapor üretimi için backend endpointi bulunmuyor." />
+      </Card>
     </div>
   )
 }

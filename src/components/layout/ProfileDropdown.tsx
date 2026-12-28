@@ -1,10 +1,12 @@
 import { LogOut, Settings, User } from 'lucide-react'
 import { useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
 import { useApp } from '../../context/AppContext'
 
 export function ProfileDropdown() {
   const [open, setOpen] = useState(false)
   const { setSettingsOpen, addToast } = useApp()
+  const { user, logout } = useAuth()
 
   return (
     <div className="relative">
@@ -17,8 +19,8 @@ export function ProfileDropdown() {
           <User size={18} />
         </div>
         <div className="hidden text-left sm:block">
-          <p className="text-sm font-medium text-text-main">Ayşe Yılmaz</p>
-          <p className="text-xs text-text-secondary">Sera Yöneticisi</p>
+          <p className="text-sm font-medium text-text-main">{user?.full_name ?? 'Kullanıcı'}</p>
+          <p className="text-xs text-text-secondary">{user?.email ?? ''}</p>
         </div>
       </button>
       {open && (
@@ -40,6 +42,7 @@ export function ProfileDropdown() {
               type="button"
               className="flex min-h-12 w-full items-center gap-2 px-4 text-sm text-text-secondary hover:bg-background"
               onClick={() => {
+                logout()
                 addToast('Oturum kapatıldı.', 'info')
                 setOpen(false)
               }}

@@ -1,30 +1,80 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
+import { getDailySavings, listMeasurements } from '@/api/endpoints'
+import { toNumber } from '@/api/mappers'
+import type { DailySavingsResponse, MeasurementPublic } from '@/api/types'
+import { GreenhousePicker } from '@/components/layout/GreenhousePicker'
 import { Screen } from '@/components/layout/Screen'
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/AsyncState'
 import { Card } from '@/components/ui/Card'
 import { SimpleBarChart } from '@/components/ui/SimpleBarChart'
-import { historyClimate, historyEnergy, historyWater } from '@/data/mockData'
+import { useApp } from '@/context/AppContext'
 import { colors, radius } from '@/constants/theme'
 
 type Range = '7' | '14' | '30'
 type Metric = 'climate' | 'energy' | 'water'
 
+function rangeStart(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() - days)
+  return date.toISOString()
+}
+
 export default function HistoryScreen() {
+  const { selectedGreenhouse } = useApp()
   const [range, setRange] = useState<Range>('14')
   const [metric, setMetric] = useState<Metric>('energy')
+  const [daily, setDaily] = useState<DailySavingsResponse | null>(null)
+  const [measurements, setMeasurements] = useState<MeasurementPublic[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const slice = range === '7' ? 7 : range === '14' ? 14 : 14
+  useEffect(() => {
+    if (!selectedGreenhouse) return
+    const days = Number(range)
+    let cancelled = false
+    Promise.all([
+      getDailySavings(selectedGreenhouse.id, { start_date: rangeStart(days) }),
+      listMeasurements(selectedGreenhouse.id, {
+        sensor_type: metric === 'climate' ? 'temperature' : undefined,
+        start_date: rangeStart(days),
+        limit: 500,
+      }),
+    ])
+      .then(([nextDaily, nextMeasurements]) => {
+        if (cancelled) return
+        setDaily(nextDaily)
+        setMeasurements(nextMeasurements)
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Geçmiş veriler yüklenemedi.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedGreenhouse, range, metric])
 
   const chart =
-    metric === 'climate'
-      ? historyClimate.slice(0, slice).map((d) => ({ label: d.label, value: d.sıcaklık }))
-      : metric === 'energy'
-        ? historyEnergy.slice(0, slice).map((d) => ({ label: d.label, value: d.kWh }))
-        : historyWater.slice(0, slice).map((d) => ({ label: d.label, value: d.m3 }))
+    metric === 'energy'
+      ? (daily?.days ?? []).map((row) => ({ label: row.date.slice(5), value: toNumber(row.energy_consumption_kwh) ?? 0 }))
+      : metric === 'water'
+        ? (daily?.days ?? []).map((row) => ({ label: row.date.slice(5), value: toNumber(row.water_consumption_m3) ?? 0 }))
+        : measurements
+            .filter((item) => item.sensor_type === 'temperature')
+            .slice(0, 14)
+            .map((item) => ({
+              label: new Date(item.recorded_at).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' }),
+              value: toNumber(item.value) ?? 0,
+            }))
 
   return (
     <Screen>
+      <GreenhousePicker />
       <Text style={styles.label}>Tarih aralığı</Text>
       <View style={styles.filters}>
         {(['7', '14', '30'] as Range[]).map((r) => (
@@ -57,15 +107,19 @@ export default function HistoryScreen() {
         ))}
       </View>
 
+      {loading ? <LoadingState message="Geçmiş veriler yükleniyor..." /> : null}
+      {error ? <ErrorState message={error} /> : null}
+
       <Card style={{ marginTop: 12 }}>
         <Text style={styles.cardTitle}>Performans grafiği</Text>
-        <SimpleBarChart data={chart} />
+        {chart.length === 0 ? <EmptyState message="Seçilen aralıkta veri yok." /> : <SimpleBarChart data={chart} />}
       </Card>
 
       <Card style={{ marginTop: 12 }}>
         <Text style={styles.cardTitle}>Karşılaştırma özeti</Text>
         <Text style={styles.body}>
-          Seçilen aralıkta AI destekli plan, klasik plana kıyasla %8 daha düşük enerji maliyeti gösteriyor.
+          Klasik plan ile AI destekli plan karşılaştırması backend tarafında henüz yok. Grafikler kayıtlı ölçüm ve tasarruf
+          hesaplarından gelir.
         </Text>
       </Card>
     </Screen>
@@ -78,7 +132,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textSecondary,
     marginBottom: 8,
-    marginTop: 4,
+    marginTop: 8,
   },
   filters: {
     flexDirection: 'row',

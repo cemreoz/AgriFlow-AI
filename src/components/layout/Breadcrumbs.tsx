@@ -1,6 +1,6 @@
 import { ChevronRight, Home } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
-import { navItems } from '../../data/mockData'
+import { navItems } from '../../data/nav'
 
 export function Breadcrumbs() {
   const { pathname } = useLocation()

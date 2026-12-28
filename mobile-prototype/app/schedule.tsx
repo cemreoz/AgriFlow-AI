@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { buildTariffSchedule } from '@/api/tariffHours'
 import { Screen } from '@/components/layout/Screen'
+import { EmptyState, UnavailableState } from '@/components/ui/AsyncState'
 import { Card } from '@/components/ui/Card'
 import { useApp } from '@/context/AppContext'
-import { buildHourlySchedule } from '@/data/mockData'
 import { colors } from '@/constants/theme'
 
 const tariffColors: Record<string, string> = {
@@ -14,15 +15,21 @@ const tariffColors: Record<string, string> = {
 }
 
 export default function ScheduleScreen() {
-  const { tariff } = useApp()
-  const hours = useMemo(() => buildHourlySchedule(tariff), [tariff])
+  const { tariffs } = useApp()
+  const tariff = tariffs[0]
+  const hours = useMemo(() => (tariff ? buildTariffSchedule(tariff) : []), [tariff])
 
   return (
     <Screen>
-      <Text style={styles.legend}>
-        Tarife: gündüz {String(tariff.dayStart).padStart(2, '0')}:00–{String(tariff.dayEnd).padStart(2, '0')}:00 · pik{' '}
-        {String(tariff.peakStart).padStart(2, '0')}:00–{String(tariff.peakEnd).padStart(2, '0')}:00 · gece diğer saatler
-      </Text>
+      {!tariff ? <EmptyState message="Zaman çizelgesi için kayıtlı tarife yok." /> : null}
+      {tariff ? (
+        <Text style={styles.legend}>
+          Tarife: gündüz {String(tariff.day_start).padStart(2, '0')}:00–{String(tariff.day_end).padStart(2, '0')}:00 · pik{' '}
+          {String(tariff.peak_start).padStart(2, '0')}:00–{String(tariff.peak_end).padStart(2, '0')}:00 · gece diğer saatler
+        </Text>
+      ) : null}
+
+      <UnavailableState message="Isıtma, havalandırma ve sulama planı backend'de henüz yok. Aşağıda yalnızca gerçek tarife saatleri gösterilir." />
 
       {hours.map((h) => (
         <Card key={h.hour} style={styles.row}>
@@ -30,14 +37,9 @@ export default function ScheduleScreen() {
             <Text style={styles.time}>{h.label}</Text>
             <View style={[styles.chip, { backgroundColor: `${tariffColors[h.tariff]}22` }]}>
               <Text style={[styles.chipText, { color: tariffColors[h.tariff] }]}>
-                {h.tariff} · {h.tariffTL} TL/kWh
+                {h.tariff} · {h.price == null ? '—' : `${h.price} TL/kWh`}
               </Text>
             </View>
-          </View>
-          <View style={styles.plan}>
-            <Text style={styles.planLine}>Isıtma: {h.heating}°C</Text>
-            <Text style={styles.planLine}>Havalandırma: %{h.ventilation}</Text>
-            <Text style={styles.planLine}>Sulama: {h.irrigation > 0 ? `%${h.irrigation}` : '—'}</Text>
           </View>
         </Card>
       ))}
@@ -58,7 +60,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   timeCol: {
-    width: 92,
+    width: 160,
   },
   time: {
     fontSize: 14,
@@ -74,13 +76,5 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 10,
     fontWeight: '600',
-  },
-  plan: {
-    flex: 1,
-  },
-  planLine: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
   },
 })

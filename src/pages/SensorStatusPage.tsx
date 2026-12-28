@@ -1,102 +1,132 @@
-import type { ReactNode } from 'react'
-import { Cpu, Radio, Server, Wifi } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { listMeasurements } from '../api/endpoints'
+import { toNumber } from '../api/mappers'
+import type { MeasurementPublic, SensorType } from '../api/types'
 import { Card } from '../components/ui/Card'
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/AsyncState'
 import { PageHeader } from '../components/ui/PageHeader'
-import { SampleDataNote } from '../components/ui/SampleDataNote'
-import { StatusBadge } from '../components/ui/StatusBadge'
-import { sensors, systemIntegrations } from '../data/mockData'
-export function SensorStatusPage() {
-  return (
-    <div>
-      <PageHeader
-        title="Sensör ve Sistem Durumu"
-        description="Sensör okumaları ve üçüncü taraf sistem entegrasyonlarının özeti."
-      />
+import { useApp } from '../context/AppContext'
 
-      <div className="mb-2">
-        <SampleDataNote />
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {sensors.map((s) => (
-          <Card key={s.id}>
-            <div className="flex items-start justify-between">
-              <h3 className="font-semibold">{s.name}</h3>
-              <StatusBadge status={s.status} />
-            </div>
-            <p className="mt-3 text-2xl font-semibold text-text-main">
-              {s.value}
-              <span className="text-base font-normal text-text-secondary"> {s.unit}</span>
-            </p>
-            <p className="mt-2 text-sm text-text-secondary">{s.location}</p>
-            <div className="mt-3 flex justify-between text-xs text-text-secondary">
-              <span>Son güncelleme: {s.lastUpdate}</span>
-              <span>Veri kalitesi: %{s.quality}</span>
-            </div>
-            <div className="mt-2 h-1.5 rounded-full bg-background">
-              <div className="h-1.5 rounded-full bg-primary" style={{ width: `${s.quality}%` }} />
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
-        <IntegrationCard
-          icon={<Wifi size={22} className="text-primary" />}
-          title={systemIntegrations.gateway.name}
-          status={systemIntegrations.gateway.statusText}
-          detail={systemIntegrations.gateway.detail}
-        />
-        <IntegrationCard
-          icon={<Server size={22} className="text-primary" />}
-          title={systemIntegrations.climateComputer.name}
-          status={systemIntegrations.climateComputer.statusText}
-          detail={systemIntegrations.climateComputer.detail}
-        />
-        <IntegrationCard
-          icon={<Cpu size={22} className="text-primary" />}
-          title={systemIntegrations.ridder.name}
-          status={systemIntegrations.ridder.statusText}
-          detail={systemIntegrations.ridder.detail}
-        />
-      </div>
-
-      <Card title="Sistem uyarıları" className="mt-6">
-        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
-          <Radio className="mt-0.5 text-amber-600" size={20} />
-          <div>
-            <p className="font-medium text-amber-900">Blok 3 toprak nemi sensörü</p>
-            <p className="mt-1 text-amber-800">
-              Okuma eşik değerinin altında. Kalibrasyon veya sensör kontrolü önerilir.
-            </p>
-          </div>
-        </div>
-      </Card>
-    </div>
-  )
+const SENSOR_LABELS: Record<SensorType, string> = {
+  temperature: 'Sıcaklık',
+  humidity: 'Bağıl nem',
+  co2: 'CO₂',
+  soil_moisture: 'Toprak nemi',
+  vpd: 'VPD',
+  energy_kwh: 'Enerji',
+  water_m3: 'Su',
 }
 
-function IntegrationCard({
-  icon,
-  title,
-  status,
-  detail,
-}: {
-  icon: ReactNode
-  title: string
-  status: string
-  detail: string
-}) {
+export function SensorStatusPage() {
+  const { selectedGreenhouse } = useApp()
+  const [sensorType, setSensorType] = useState<SensorType | ''>('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [measurements, setMeasurements] = useState<MeasurementPublic[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!selectedGreenhouse) return
+    setLoading(true)
+    setError(null)
+    listMeasurements(selectedGreenhouse.id, {
+      sensor_type: sensorType || undefined,
+      start_date: startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
+      end_date: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : undefined,
+      limit: 200,
+    })
+      .then(setMeasurements)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Ölçümler yüklenemedi.'))
+      .finally(() => setLoading(false))
+  }, [selectedGreenhouse, sensorType, startDate, endDate])
+
+  if (!selectedGreenhouse) return <EmptyState message="Sensör verisi için sera seçin." />
+
+  const latestByType = Object.keys(SENSOR_LABELS).map((type) => {
+    const latest = measurements
+      .filter((item) => item.sensor_type === type)
+      .sort((a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime())[0]
+    return { type: type as SensorType, latest }
+  })
+
   return (
-    <div className="rounded-xl border border-black/[0.06] bg-card p-5 shadow-card">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10">{icon}</div>
-        <div>
-          <p className="font-semibold text-text-main">{title}</p>
-          <p className="text-sm text-text-secondary">{status}</p>
+    <div>
+      <PageHeader title="Sensör ve Sistem Durumu" description="Gerçek ölçüm kayıtları">
+        <div className="flex flex-wrap gap-2">
+          <select
+            className="min-h-12 rounded-lg border border-black/10 bg-card px-3 text-sm"
+            value={sensorType}
+            onChange={(e) => setSensorType(e.target.value as SensorType | '')}
+          >
+            <option value="">Tüm sensörler</option>
+            {Object.entries(SENSOR_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+          <input
+            type="date"
+            className="min-h-12 rounded-lg border border-black/10 bg-card px-3 text-sm"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            aria-label="Başlangıç tarihi"
+          />
+          <input
+            type="date"
+            className="min-h-12 rounded-lg border border-black/10 bg-card px-3 text-sm"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            aria-label="Bitiş tarihi"
+          />
         </div>
-      </div>
-      <p className="mt-3 text-xs text-text-secondary">{detail}</p>
+      </PageHeader>
+
+      {loading && <LoadingState />}
+      {error && <ErrorState message={error} />}
+      {!loading && !error && measurements.length === 0 && <EmptyState message="Ölçüm kaydı yok." />}
+
+      {!loading && !error && measurements.length > 0 && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {latestByType.filter((item) => item.latest).map(({ type, latest }) => (
+              <Card key={type}>
+                <h3 className="font-semibold">{SENSOR_LABELS[type]}</h3>
+                <p className="mt-3 text-2xl font-semibold text-text-main">
+                  {toNumber(latest!.value)}
+                  <span className="text-base font-normal text-text-secondary"> {latest!.unit}</span>
+                </p>
+                <p className="mt-2 text-sm text-text-secondary">Kaynak: {latest!.source}</p>
+                <p className="text-xs text-text-secondary">Son güncelleme: {new Date(latest!.recorded_at).toLocaleString('tr-TR')}</p>
+              </Card>
+            ))}
+          </div>
+
+          <Card title="Ölçüm kayıtları" className="mt-6">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="border-b text-left text-text-secondary">
+                    <th className="pb-3 font-medium">Tür</th>
+                    <th className="pb-3 font-medium">Değer</th>
+                    <th className="pb-3 font-medium">Kaynak</th>
+                    <th className="pb-3 font-medium">Zaman</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {measurements.map((item) => (
+                    <tr key={item.id} className="border-b border-black/[0.04]">
+                      <td className="py-3">{SENSOR_LABELS[item.sensor_type]}</td>
+                      <td className="py-3">{toNumber(item.value)} {item.unit}</td>
+                      <td className="py-3">{item.source}</td>
+                      <td className="py-3">{new Date(item.recorded_at).toLocaleString('tr-TR')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      )}
     </div>
   )
 }

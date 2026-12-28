@@ -23,8 +23,11 @@ export function RecommendationCard({ item, compact }: { item: AIRecommendation; 
           </Text>
         ) : null}
         <View style={styles.meta}>
-          <Text style={styles.metaText}>Tasarruf: {item.estimatedSavingsTL.toLocaleString('tr-TR')} TL</Text>
-          <Text style={styles.metaText}>%{item.confidence} güven</Text>
+          <Text style={styles.metaText}>
+            Tahmini tasarruf:{' '}
+            {item.estimatedSavingsTL == null ? 'Hesaplanamadı' : `${item.estimatedSavingsTL.toLocaleString('tr-TR')} TL`}
+          </Text>
+          <Text style={styles.metaText}>{item.confidence == null ? 'Güven yok' : `%${item.confidence} güven`}</Text>
         </View>
       </Card>
     </Pressable>

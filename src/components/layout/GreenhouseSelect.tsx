@@ -1,8 +1,15 @@
-import { greenhouses } from '../../data/mockData'
 import { useApp } from '../../context/AppContext'
 
 export function GreenhouseSelect() {
-  const { selectedGreenhouseId, setSelectedGreenhouseId } = useApp()
+  const { selectedGreenhouseId, setSelectedGreenhouseId, greenhouses } = useApp()
+
+  if (greenhouses.length === 0) {
+    return (
+      <span className="rounded-lg border border-black/10 bg-card px-3 py-3 text-sm text-text-secondary">
+        Sera yok
+      </span>
+    )
+  }
 
   return (
     <select

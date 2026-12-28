@@ -10,6 +10,8 @@ export type RecommendationStatus =
 
 export type RecommendationPriority = 'yüksek' | 'orta' | 'düşük'
 
+export type RecommendationCategory = 'energy' | 'irrigation' | 'climate' | 'other'
+
 export interface Greenhouse {
   id: string
   name: string
@@ -17,8 +19,8 @@ export interface Greenhouse {
   areaM2: number
   crop: string
   growthStage: string
-  temperature: number
-  humidity: number
+  temperature: number | null
+  humidity: number | null
   health: MetricStatus
   blocks: GreenhouseBlock[]
 }
@@ -27,24 +29,28 @@ export interface GreenhouseBlock {
   id: string
   name: string
   areaM2: number
-  moisture: number
+  moisture: number | null
   lastIrrigation: string
   status: MetricStatus
+  cropType?: string | null
 }
 
 export interface AIRecommendation {
   id: string
+  greenhouseId: string
   title: string
   explanation: string
   reason: string
   sensorInputs: string[]
-  estimatedSavingsTL: number
-  yieldImpactPercent: number
-  confidence: number
+  estimatedSavingsTL: number | null
+  yieldImpactPercent: number | null
+  confidence: number | null
   validUntil: string
   priority: RecommendationPriority
   status: RecommendationStatus
   createdAt: string
+  category: RecommendationCategory
+  currency: string
 }
 
 export interface NotificationItem {

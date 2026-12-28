@@ -1,6 +1,6 @@
 import { Leaf, X } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
-import { navItems } from '../../data/mockData'
+import { navItems } from '../../data/nav'
 import { cn } from '../../lib/utils'
 import { NavIcon } from './NavIcon'
 

@@ -1,22 +1,81 @@
 import { useLocalSearchParams } from 'expo-router'
 import { Clock, ThumbsDown, ThumbsUp, Timer } from 'lucide-react-native'
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
+import { ApiError } from '@/api/client'
+import { getRecommendation } from '@/api/endpoints'
+import { mapRecommendation } from '@/api/mappers'
 import { Screen } from '@/components/layout/Screen'
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/AsyncState'
 import { Card } from '@/components/ui/Card'
 import { PriorityBadge, RecommendationStatusBadge } from '@/components/ui/StatusBadge'
 import { useApp } from '@/context/AppContext'
 import { colors, radius } from '@/constants/theme'
+import type { AIRecommendation, RecommendationStatus } from '@/types'
 
 export default function RecommendationDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const { recommendations, updateRecommendationStatus } = useApp()
-  const item = recommendations.find((r) => r.id === id)
+  const { recommendations, selectedGreenhouse, updateRecommendationStatus, refreshRecommendations } = useApp()
+  const cached = recommendations.find((r) => r.id === id)
+  const [item, setItem] = useState<AIRecommendation | null>(cached ?? null)
+  const [loading, setLoading] = useState(!cached)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    const greenhouseId = cached?.greenhouseId ?? selectedGreenhouse?.id
+    if (!id || !greenhouseId) return
+    let cancelled = false
+    getRecommendation(greenhouseId, id)
+      .then((data) => {
+        if (cancelled) return
+        setItem(mapRecommendation(data))
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Öneri yüklenemedi.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, cached?.greenhouseId, selectedGreenhouse?.id])
+
+  const changeStatus = async (status: RecommendationStatus) => {
+    if (!item) return
+    setSaving(true)
+    setError(null)
+    try {
+      await updateRecommendationStatus(item.id, status)
+      await refreshRecommendations()
+      const updated = await getRecommendation(item.greenhouseId, item.id)
+      setItem(mapRecommendation(updated))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setError(err.message || 'Bu durum geçişi geçersiz.')
+      } else {
+        setError(err instanceof Error ? err.message : 'Durum güncellenemedi.')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <Screen>
+        <LoadingState message="Öneri yükleniyor..." />
+      </Screen>
+    )
+  }
 
   if (!item) {
     return (
       <Screen>
-        <Text>Öneri bulunamadı.</Text>
+        <EmptyState message={error ?? 'Öneri bulunamadı.'} />
       </Screen>
     )
   }
@@ -25,6 +84,7 @@ export default function RecommendationDetailScreen() {
 
   return (
     <Screen>
+      {error ? <ErrorState message={error} /> : null}
       <View style={styles.badges}>
         <PriorityBadge priority={item.priority} />
         <RecommendationStatusBadge status={item.status} />
@@ -40,6 +100,7 @@ export default function RecommendationDetailScreen() {
 
       <Card style={styles.card}>
         <Text style={styles.cardTitle}>İlgili sensör verileri</Text>
+        {item.sensorInputs.length === 0 ? <Text style={styles.cardBody}>Sensör girdisi yok.</Text> : null}
         {item.sensorInputs.map((s) => (
           <Text key={s} style={styles.bullet}>
             • {s}
@@ -48,46 +109,44 @@ export default function RecommendationDetailScreen() {
       </Card>
 
       <Card style={styles.metrics}>
-        <Metric label="Tahmini enerji tasarrufu" value={`${item.estimatedSavingsTL.toLocaleString('tr-TR')} TL`} />
+        <Metric
+          label="Tahmini enerji tasarrufu"
+          value={
+            item.estimatedSavingsTL == null
+              ? 'Hesaplanamadı'
+              : `${item.estimatedSavingsTL.toLocaleString('tr-TR')} ${item.currency === 'TRY' ? 'TL' : item.currency}`
+          }
+        />
         <Metric
           label="Verim etkisi"
-          value={item.yieldImpactPercent === 0 ? 'Nötr' : `%${item.yieldImpactPercent}`}
+          value={item.yieldImpactPercent == null ? 'Hesaplanamadı' : item.yieldImpactPercent === 0 ? 'Nötr' : `%${item.yieldImpactPercent}`}
         />
-        <Metric label="Güven seviyesi" value={`%${item.confidence}`} />
+        <Metric label="Güven seviyesi" value={item.confidence == null ? 'Belirtilmedi' : `%${item.confidence}`} />
         <Metric label="Geçerlilik" value={item.validUntil} icon />
       </Card>
 
       {actionable ? (
         <View style={styles.actions}>
-          <Pressable
-            style={[styles.btn, styles.approve]}
-            onPress={() => updateRecommendationStatus(item.id, 'approved')}
-          >
+          <Pressable style={[styles.btn, styles.approve]} onPress={() => void changeStatus('approved')} disabled={saving}>
             <ThumbsUp size={18} color="#fff" />
             <Text style={styles.btnText}>Onayla</Text>
           </Pressable>
-          <Pressable
-            style={[styles.btn, styles.postpone]}
-            onPress={() => updateRecommendationStatus(item.id, 'postponed')}
-          >
+          <Pressable style={[styles.btn, styles.postpone]} onPress={() => void changeStatus('postponed')} disabled={saving}>
             <Timer size={18} color={colors.textMain} />
             <Text style={[styles.btnText, styles.postponeText]}>Ertele</Text>
           </Pressable>
-          <Pressable
-            style={[styles.btn, styles.reject]}
-            onPress={() => updateRecommendationStatus(item.id, 'rejected')}
-          >
+          <Pressable style={[styles.btn, styles.reject]} onPress={() => void changeStatus('rejected')} disabled={saving}>
             <ThumbsDown size={18} color={colors.critical} />
             <Text style={[styles.btnText, styles.rejectText]}>Reddet</Text>
           </Pressable>
         </View>
+      ) : item.status === 'approved' ? (
+        <Pressable style={[styles.btn, styles.approve]} onPress={() => void changeStatus('applied')} disabled={saving}>
+          <Text style={styles.btnText}>Uygulandı olarak işaretle</Text>
+        </Pressable>
       ) : (
         <Card>
-          <Text style={styles.cardBody}>
-            {item.status === 'approved'
-              ? 'Bu öneri onaylandı. Saha ekibi uyguladığında durum «Uygulandı» olarak güncellenir.'
-              : 'Bu öneri için işlem kapalı.'}
-          </Text>
+          <Text style={styles.cardBody}>Bu öneri için işlem kapalı.</Text>
         </Card>
       )}
     </Screen>

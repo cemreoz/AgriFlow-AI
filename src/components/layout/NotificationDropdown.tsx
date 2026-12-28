@@ -36,6 +36,9 @@ export function NotificationDropdown() {
               </button>
             </div>
             <ul className="max-h-72 space-y-2 overflow-y-auto">
+              {notifications.length === 0 && (
+                <li className="px-3 py-2 text-sm text-text-secondary">Bildirim yok.</li>
+              )}
               {notifications.map((n) => (
                 <li key={n.id}>
                   <button

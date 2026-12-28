@@ -101,6 +101,9 @@ export const waterChartData = [
 export const defaultRecommendations: AIRecommendation[] = [
   {
     id: 'rec-1',
+    greenhouseId: 'gh-1',
+    category: 'energy',
+    currency: 'TRY',
     title: 'Pik saat öncesi ısıtma ve sulama optimizasyonu',
     explanation:
       'Elektrik tarifesi yükselmeden önce ısıtma sıcaklığını 1°C azaltın ve sulamayı 22:30\'a kaydırın.',
@@ -116,6 +119,9 @@ export const defaultRecommendations: AIRecommendation[] = [
   },
   {
     id: 'rec-2',
+    greenhouseId: 'gh-1',
+    category: 'climate',
+    currency: 'TRY',
     title: 'Sabah havalandırma penceresi',
     explanation: '06:30–07:15 arası kademeli havalandırma ile VPD’yi 1.0 kPa altında tutun.',
     reason: 'Sabah VPD yükselişi bitki stresi riski oluşturuyor.',
@@ -130,6 +136,9 @@ export const defaultRecommendations: AIRecommendation[] = [
   },
   {
     id: 'rec-3',
+    greenhouseId: 'gh-1',
+    category: 'energy',
+    currency: 'TRY',
     title: 'Gece set noktası düşürme',
     explanation: '22:00 sonrası ısıtma set noktasını 19°C’ye çekerek gece tüketimini azaltın.',
     reason: 'Gece tarifesi düşük; agresif ısıtma gereksiz tüketim yaratıyor.',
@@ -144,6 +153,9 @@ export const defaultRecommendations: AIRecommendation[] = [
   },
   {
     id: 'rec-4',
+    greenhouseId: 'gh-1',
+    category: 'irrigation',
+    currency: 'TRY',
     title: 'Blok 3 ek sulama',
     explanation: 'Toprak nemi eşiğin altında; 14:00’te 8 dakikalık ek sulama önerilir.',
     reason: 'Blok 3 toprak nemi %35 — eşik %38.',
@@ -158,6 +170,9 @@ export const defaultRecommendations: AIRecommendation[] = [
   },
   {
     id: 'rec-5',
+    greenhouseId: 'gh-1',
+    category: 'climate',
+    currency: 'TRY',
     title: 'CO₂ dozajı azaltma',
     explanation: 'Güneş radyasyonu düşük; CO₂ dozajını %15 azaltarak maliyeti düşürün.',
     reason: 'PAR seviyesi hedefin altında; fotosentez ihtiyacı düşük.',

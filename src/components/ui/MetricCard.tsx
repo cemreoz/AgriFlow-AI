@@ -28,6 +28,7 @@ export function MetricCard({
   status,
   trend,
   iconKey,
+  showTrend = true,
 }: {
   label: string
   value: number | string
@@ -35,6 +36,7 @@ export function MetricCard({
   status: MetricStatus
   trend: number
   iconKey: keyof typeof icons
+  showTrend?: boolean
 }) {
   const Icon = icons[iconKey] ?? Gauge
   const up = trend >= 0
@@ -54,10 +56,12 @@ export function MetricCard({
         {typeof value === 'number' ? formatNumberTR(value, value % 1 ? 1 : 0) : value}
         <span className="ml-1 text-base font-medium text-text-secondary">{unit}</span>
       </p>
-      <div className={cn('mt-2 flex items-center gap-1 text-xs font-medium', up ? 'text-emerald-600' : 'text-amber-600')}>
-        {up ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-        <span>{up ? '+' : ''}{formatNumberTR(trend, 1)}% önceki güne göre</span>
-      </div>
+      {showTrend && (
+        <div className={cn('mt-2 flex items-center gap-1 text-xs font-medium', up ? 'text-emerald-600' : 'text-amber-600')}>
+          {up ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
+          <span>{up ? '+' : ''}{formatNumberTR(trend, 1)}% önceki güne göre</span>
+        </div>
+      )}
     </div>
   )
 }

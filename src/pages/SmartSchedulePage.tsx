@@ -1,15 +1,8 @@
 import { Card } from '../components/ui/Card'
-import { SampleDataNote } from '../components/ui/SampleDataNote'
+import { EmptyState } from '../components/ui/AsyncState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { useApp } from '../context/AppContext'
-import { hourlySchedule } from '../data/mockData'
 import { cn } from '../lib/utils'
-
-function tariffForHour(h: number, dayStart: number, dayEnd: number, peakEnd: number) {
-  if (h >= dayStart && h < dayEnd) return 'gündüz'
-  if (h >= dayEnd && h < peakEnd) return 'pik'
-  return 'gece'
-}
 
 const tariffBg: Record<string, string> = {
   gündüz: 'bg-emerald-100 border-emerald-300 text-emerald-900',
@@ -17,77 +10,71 @@ const tariffBg: Record<string, string> = {
   gece: 'bg-red-50 border-red-200 text-red-900',
 }
 
-export function SmartSchedulePage() {
-  const { tariffSettings } = useApp()
-  const { dayStart, dayEnd, peakEnd } = tariffSettings
+function hourInRange(hour: number, start: number, end: number) {
+  if (start === end) return false
+  if (start < end) return hour >= start && hour < end
+  return hour >= start || hour < end
+}
 
-  const schedule = hourlySchedule.map((row) => ({
-    ...row,
-    tariff: tariffForHour(row.hour, dayStart, dayEnd, peakEnd),
-    tariffTL: tariffForHour(row.hour, dayStart, dayEnd, peakEnd) === 'gündüz' ? 3.2 : tariffForHour(row.hour, dayStart, dayEnd, peakEnd) === 'pik' ? 4.8 : 2.1,
-  }))
+export function SmartSchedulePage() {
+  const { tariffs, selectedGreenhouse } = useApp()
+  const tariff =
+    tariffs.find((item) => item.greenhouse_id === selectedGreenhouse?.id) ??
+    tariffs.find((item) => item.greenhouse_id === null) ??
+    tariffs[0]
+
+  if (!tariff) {
+    return (
+      <div>
+        <PageHeader title="Akıllı Zaman Çizelgesi" description="Tarife dönemleri gerçek kayıtlardan gösterilir" />
+        <EmptyState message="Kayıtlı tarife yok. Enerji ve Maliyet sayfasından tarife ekleyin." />
+      </div>
+    )
+  }
+
+  const hours = Array.from({ length: 24 }, (_, hour) => {
+    const period = hourInRange(hour, tariff.peak_start, tariff.peak_end)
+      ? 'pik'
+      : hourInRange(hour, tariff.day_start, tariff.day_end)
+        ? 'gündüz'
+        : 'gece'
+    const price = period === 'pik' ? tariff.peak_price : period === 'gündüz' ? tariff.day_price : tariff.night_price
+    return { hour, label: `${String(hour).padStart(2, '0')}:00`, period, price }
+  })
 
   return (
     <div>
-      <PageHeader
-        title="Akıllı Zaman Çizelgesi"
-        description="24 saatlik tarife, ısıtma, havalandırma ve sulama planı"
-      />
+      <PageHeader title="Akıllı Zaman Çizelgesi" description={`${tariff.tariff_name} tarife dönemleri`} />
 
       <Card title="Tarife dönemleri">
         <div className="flex flex-wrap gap-3 text-sm">
           <span className={cn('rounded-lg border px-3 py-2', tariffBg.gündüz)}>
-            Gündüz: {String(dayStart).padStart(2, '0')}:00 – {String(dayEnd).padStart(2, '0')}:00
+            Gündüz: {String(tariff.day_start).padStart(2, '0')}:00 – {String(tariff.day_end).padStart(2, '0')}:00 · {tariff.day_price} {tariff.currency}
           </span>
           <span className={cn('rounded-lg border px-3 py-2', tariffBg.pik)}>
-            Pik: {String(dayEnd).padStart(2, '0')}:00 – {String(peakEnd).padStart(2, '0')}:00
+            Pik: {String(tariff.peak_start).padStart(2, '0')}:00 – {String(tariff.peak_end).padStart(2, '0')}:00 · {tariff.peak_price} {tariff.currency}
           </span>
           <span className={cn('rounded-lg border px-3 py-2', tariffBg.gece)}>
-            Gece: {String(peakEnd).padStart(2, '0')}:00 – {String(dayStart).padStart(2, '0')}:00 (gece yarısını geçer)
+            Gece: diğer saatler · {tariff.night_price} {tariff.currency}
           </span>
         </div>
-        <p className="mt-3 text-xs text-text-secondary">
-          Gece dönemi gece yarısını geçerek iki parçada gösterilir. Saatler Ayarlar’dan güncellenebilir.
-        </p>
       </Card>
 
-      <Card title="Saatlik zaman çizelgesi" className="mt-4">
+      <Card title="Saatlik tarife çizelgesi" className="mt-4">
         <div className="overflow-x-auto pb-2">
           <div className="flex min-w-[960px] gap-1">
-            {schedule.map((h) => (
-              <div key={h.hour} className="flex-1 min-w-[36px]">
-                <div
-                  className={cn(
-                    'mb-2 rounded-t-md border px-0.5 py-2 text-center text-[10px] font-medium leading-tight',
-                    tariffBg[h.tariff],
-                  )}
-                  title={`Tarife: ${h.tariffTL} TL/kWh`}
-                >
-                  {h.label}
-                </div>
-                <div className="space-y-1">
-                  <div className="h-8 rounded bg-primary/20" style={{ opacity: h.heating / 25 }} title={`Isıtma set: ${h.heating}°C`} />
-                  <div className="h-8 rounded bg-sky-200" style={{ opacity: h.ventilation / 100 }} title={`Havalandırma: %${h.ventilation}`} />
-                  <div className="h-8 rounded bg-blue-500/30" style={{ opacity: h.irrigation / 100 || 0.15 }} title={`Sulama: %${h.irrigation}`} />
+            {hours.map((item) => (
+              <div key={item.hour} className="min-w-[36px] flex-1">
+                <div className={cn('rounded-md border px-0.5 py-2 text-center text-[10px] font-medium leading-tight', tariffBg[item.period])}>
+                  {item.label}
                 </div>
               </div>
             ))}
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-4 text-xs text-text-secondary">
-          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-primary/40" /> Isıtma planı</span>
-          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-sky-200" /> Havalandırma</span>
-          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-blue-500/40" /> Sulama</span>
-        </div>
-        <SampleDataNote className="mt-3" />
-      </Card>
-
-      <Card title="AI optimizasyon notları" className="mt-4">
-        <ul className="list-disc space-y-2 pl-5 text-sm text-text-main">
-          <li>17:00 öncesi set noktasını 0,5°C düşürerek pik saat maliyetini azaltın.</li>
-          <li>Sulamayı 22:30’a kaydırmak gece tarifesinde su pompası enerji tüketimini yaklaşık %11 azaltır.</li>
-          <li>10:00–15:00 arası kademeli havalandırma ile VPD hedefi korunur.</li>
-        </ul>
+        <p className="mt-3 text-xs text-text-secondary">
+          Isıtma, havalandırma ve sulama planı için backend’de ayrı bir çizelge API’si yoktur. Bu ekran yalnızca gerçek tarife saatlerini gösterir.
+        </p>
       </Card>
     </div>
   )

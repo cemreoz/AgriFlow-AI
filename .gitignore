@@ -41,3 +41,11 @@ dist-ssr/
 
 # Local tooling
 .claude/
+
+# Python backend
+backend/.venv/
+backend/__pycache__/
+backend/.pytest_cache/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/

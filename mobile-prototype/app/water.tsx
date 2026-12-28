@@ -1,38 +1,100 @@
+import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { getDailySavings, getSavingsSummary } from '@/api/endpoints'
+import { toNumber } from '@/api/mappers'
+import type { DailySavingsResponse, SavingsSummary } from '@/api/types'
+import { GreenhousePicker } from '@/components/layout/GreenhousePicker'
 import { Screen } from '@/components/layout/Screen'
+import { EmptyState, ErrorState, LoadingState, UnavailableState } from '@/components/ui/AsyncState'
 import { Card } from '@/components/ui/Card'
 import { SimpleBarChart } from '@/components/ui/SimpleBarChart'
 import { useApp } from '@/context/AppContext'
-import { waterChartData, waterSummary } from '@/data/mockData'
 import { colors } from '@/constants/theme'
 
 export default function WaterScreen() {
   const { selectedGreenhouse, recommendations } = useApp()
-  const irrigationTips = recommendations.filter((r) => r.title.toLowerCase().includes('sulama'))
+  const irrigationTips = recommendations.filter((r) => r.category === 'irrigation')
+  const [summary, setSummary] = useState<SavingsSummary | null>(null)
+  const [daily, setDaily] = useState<DailySavingsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!selectedGreenhouse) return
+    let cancelled = false
+    Promise.all([getSavingsSummary(selectedGreenhouse.id), getDailySavings(selectedGreenhouse.id)])
+      .then(([nextSummary, nextDaily]) => {
+        if (cancelled) return
+        setSummary(nextSummary)
+        setDaily(nextDaily)
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Su verileri yüklenemedi.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedGreenhouse])
+
+  if (!selectedGreenhouse) {
+    return (
+      <Screen>
+        <EmptyState message="Su verisi için sera seçin." />
+      </Screen>
+    )
+  }
+
+  const chartData =
+    daily?.days.map((row) => ({
+      label: row.date.slice(5),
+      value: toNumber(row.water_consumption_m3) ?? 0,
+    })) ?? []
 
   return (
     <Screen>
+      <GreenhousePicker />
+      {loading ? <LoadingState message="Su verileri yükleniyor..." /> : null}
+      {error ? <ErrorState message={error} /> : null}
+
       <View style={styles.grid}>
-        <Summary label="Günlük" value={`${waterSummary.dailyM3} m³`} />
-        <Summary label="Haftalık" value={`${waterSummary.weeklyM3} m³`} />
-        <Summary label="Tasarruf" value={`${waterSummary.savingsM3} m³ (%${waterSummary.savingsPercent})`} />
-        <Summary label="Sonraki sulama" value={waterSummary.nextIrrigation} />
+        <Summary label="Su tüketimi" value={`${toNumber(summary?.water_consumption_m3) ?? '—'} m³`} />
+        <Summary
+          label="Su maliyeti"
+          value={summary?.water_cost == null ? 'Hesaplanamadı' : `${toNumber(summary.water_cost) ?? '—'} TL`}
+        />
+        <Summary
+          label="Tahmini tasarruf"
+          value={
+            summary?.estimated_savings == null ? 'Hesaplanamadı' : `${toNumber(summary.estimated_savings) ?? '—'} TL`
+          }
+        />
+        <Summary label="Gerçekleşmiş tasarruf" value="Hesaplanamadı" />
       </View>
 
+      <UnavailableState message="Sonraki sulama saati backend'de henüz yok." />
+
       <Card style={{ marginBottom: 12 }}>
-        <Text style={styles.title}>Haftalık tüketim</Text>
-        <SimpleBarChart
-          data={waterChartData.map((d) => ({ label: d.label, value: d.value }))}
-          color={colors.primaryLight}
-        />
+        <Text style={styles.title}>Günlük su tüketimi</Text>
+        {chartData.length === 0 ? (
+          <EmptyState message="Su ölçümü yok." />
+        ) : (
+          <SimpleBarChart data={chartData} color={colors.primaryLight} />
+        )}
       </Card>
 
-      <Text style={styles.section}>Blok bazlı tüketim</Text>
+      <Text style={styles.section}>Bloklar</Text>
+      {selectedGreenhouse.blocks.length === 0 ? <EmptyState message="Blok kaydı yok." /> : null}
       {selectedGreenhouse.blocks.map((b) => (
         <Card key={b.id} style={styles.block}>
           <Text style={styles.blockName}>{b.name}</Text>
-          <Text style={styles.blockMeta}>Nem: %{b.moisture} · Son: {b.lastIrrigation}</Text>
+          <Text style={styles.blockMeta}>
+            Nem: {b.moisture == null ? 'Kayıt yok' : `%${b.moisture}`} · Son: {b.lastIrrigation}
+          </Text>
         </Card>
       ))}
 
@@ -68,6 +130,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     marginBottom: 12,
+    marginTop: 10,
   },
   summary: {
     width: '48%',
@@ -78,7 +141,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   sumVal: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.textMain,
     marginTop: 4,

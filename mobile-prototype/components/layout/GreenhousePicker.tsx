@@ -4,12 +4,25 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { Card } from '@/components/ui/Card'
 import { useApp } from '@/context/AppContext'
-import { greenhouses } from '@/data/mockData'
 import { colors, radius } from '@/constants/theme'
 
 export function GreenhousePicker() {
-  const { selectedGreenhouse, setSelectedGreenhouseId } = useApp()
+  const { greenhouses, selectedGreenhouse, setSelectedGreenhouseId } = useApp()
   const [open, setOpen] = useState(false)
+
+  if (!selectedGreenhouse) {
+    return (
+      <Card style={styles.picker}>
+        <View style={styles.row}>
+          <Warehouse size={20} color={colors.primary} />
+          <View style={styles.flex}>
+            <Text style={styles.label}>Aktif sera</Text>
+            <Text style={styles.name}>Henüz sera yok</Text>
+          </View>
+        </View>
+      </Card>
+    )
+  }
 
   return (
     <>

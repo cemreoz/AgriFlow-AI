@@ -1,3 +1,11 @@
+# AgriFlow AI / AgriBee Prototype
+
+## Backend API
+
+Python FastAPI backend lives in [`backend/`](backend/). See [backend/README.md](backend/README.md) for setup, migrations, and **AI Assistant** endpoints (mock provider in Aşama 13-B).
+
+## Web (Vite)
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
